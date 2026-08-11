@@ -1,0 +1,16 @@
+name = "view-counter-badge"
+
+compatibility_date = "2025-11-29"
+main = "./src/index.ts"
+
+send_metrics = false
+workers_dev = true
+
+[placement]
+# https://developers.cloudflare.com/workers/configuration/smart-placement/#enable-smart-placement-via-wrangler
+mode = "smart"
+
+[[d1_databases]]
+binding = "ViewCounter"                              # i.e. available in your Worker on env.DB
+database_id = "ff814421-d05c-4e06-9c62-507fd08ff800"
+database_name = "ViewCounter"
