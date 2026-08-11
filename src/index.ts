@@ -16,7 +16,10 @@ export interface Env {
  * The name of the counter to use.
  * Feel free to change this to a unique name for your own counter.
  */
-const CounterName = 'Counter1';
+
+// 在 fetch 函數內部，取得 page 參數
+const params = readQueryParams(request);
+const CounterName = params.page || 'Counter1';
 
 export default {
   /**
@@ -26,29 +29,30 @@ export default {
    * @returns A response containing the SVG badge.
    */
   async fetch(request: WorkerRequest, env: Env): Promise<Response> {
-    // Step the count
-    let count: number | null = await getCountFromD1(env);
-    count = await stepCount(count, env);
-    console.log('Count', count);
-
-    // Get the query parameters
-    const params = readQueryParams(request);
-    console.log('Params', params);
-
-    // Generate the svg string
-    const svgString = badgen({
-      ...params,
-      status: count.toString()
-    });
-    console.log('SVG', svgString);
-
-    return new Response(svgString, {
-      headers: {
-        'content-type': 'image/svg+xml;charset=utf-8',
-        'access-control-allow-origin': '*',
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0'
-      }
-    });
+      // 取得 URL 參數（包含 page）
+      const params = readQueryParams(request);
+      
+      // 使用 page 參數作為計數器名稱，如果沒有則使用 'Counter1'
+      const counterName = params.page || 'Counter1';
+      
+      // 讀取該計數器的當前值
+      let count: number | null = await getCountFromD1(env, counterName);
+      count = await stepCount(count, env, counterName);
+      console.log('Count for', counterName, ':', count);
+  
+      // 生成 SVG 徽章
+      const svgString = badgen({
+          ...params,
+          status: count.toString()
+      });
+  
+      return new Response(svgString, {
+          headers: {
+              'content-type': 'image/svg+xml;charset=utf-8',
+              'access-control-allow-origin': '*',
+              'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0'
+          }
+      });
   }
 };
 
@@ -57,10 +61,23 @@ export default {
  * @param env The environment variables.
  * @returns The current count, or null if it doesn't exist.
  */
-const getCountFromD1 = async (env: Env): Promise<number | null> =>
-  await env.ViewCounter.prepare('SELECT * FROM ViewCounter WHERE Name = ?1')
-    .bind(CounterName)
-    .first('Value');
+const getCountFromD1 = async (env: Env, counterName: string): Promise<number | null> =>
+    await env.ViewCounter.prepare('SELECT * FROM ViewCounter WHERE Name = ?1')
+        .bind(counterName)
+        .first('Value');
+
+const stepCount = async (count: number | null, env: Env, counterName: string): Promise<number> => {
+    if (!count) {
+        await env.ViewCounter.prepare('INSERT INTO ViewCounter (Name, Value) VALUES (?1, 1)')
+            .bind(counterName)
+            .run();
+    } else {
+        await env.ViewCounter.prepare('UPDATE ViewCounter SET Value = Value + 1 WHERE Name = ?1')
+            .bind(counterName)
+            .run();
+    }
+    return (count || 0) + 1;
+};
 
 /**
  * Increments the count and updates the ViewCounter.
